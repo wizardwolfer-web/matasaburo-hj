@@ -529,6 +529,7 @@ function vSettings() {
   h += `<div class="sec"><div class="sec-h"><h2>식단</h2></div><div class="list">
     <button class="item line" type="button" data-a="foods"><span class="grow">자주 먹는 음식</span><span class="num">${S.foods.length}</span>${CHEV}</button>
   </div></div>`;
+  if (installEvt && !isStandalone()) h = `<div class="list"><button class="item line addrow" type="button" data-a="install">앱 설치</button></div>` + h;
   const bk = S.backup;
   h += `<div class="sec"><div class="sec-h"><h2>백업</h2></div><div class="list num">
     <button class="item line" type="button" data-a="driveConnect"><span class="grow">구글 드라이브</span><b>${!st.clientId ? '설정' : drive.hasToken() ? '연결됨' : '연결'}</b>${CHEV}</button>
@@ -1160,6 +1161,19 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') { lockScreen(); tick(); if (ui.tab === 'today' || ui.tab === 'diet') rerender(); }
   else save(true);
 });
+
+/* ================= 앱 설치 ================= */
+let installEvt = null;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (S) rerender(); });
+window.addEventListener('appinstalled', () => { installEvt = null; if (S) rerender(); });
+ACT.install = async () => {
+  if (!installEvt) return;
+  const e = installEvt; installEvt = null;
+  e.prompt();
+  try { await e.userChoice; } catch (x) { /* 무시 */ }
+  rerender();
+};
 
 /* ================= 시작 ================= */
 function migrate(s) {
