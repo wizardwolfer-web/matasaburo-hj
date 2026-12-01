@@ -51,7 +51,7 @@ function fresh() {
     settings: { kcal: 2550, protein: 125, dbStep: 2.5, warmRest: 60, deloadEvery: 30, perWeek: 6, workoutTime: '18:00', weeklyTime: '10:00', vibrate: true, clientId: '' },
     goals: { weight: 65, weightBy: '2027-06-01', longWeight: 70, bench: 85, squat: 130, dead: 140 },
     lifts0: { date: dkey(), bench: 70, squat: 110, dead: 120 },
-    cursor: 0, count: 0, ex: {}, logs: [], active: null,
+    cursor: 0, cycleDone: [], pick: null, count: 0, ex: {}, logs: [], active: null,
     meals: {}, foods: FOODS0.map(f => ({ ...f })), body: [], photos: [], kcalLog: [],
     backup: {}, deloadHint: null, forceDeload: false,
   };
@@ -122,8 +122,17 @@ function autoWarm(it) {
   const w = it.w;
   return [[20, 10], [round(w * 0.55, 2.5), 5], [round(w * 0.75, 2.5), 3]].map(([a, b]) => [a, b, false]);
 }
+// 한 바퀴(8회차) 안에서 아직 안 한 회차 중 순서상 첫 번째가 다음 차례. 다른 회차를 골라도 빠진 회차는 남아 있다가 차례가 온다.
+function nextSid() {
+  const done = S.cycleDone || [];
+  for (let k = 0; k < R.order.length; k++) {
+    const id = R.order[(S.cursor + k) % R.order.length];
+    if (!done.includes(id)) return id;
+  }
+  return R.order[S.cursor % R.order.length];
+}
 function nextPlan() {
-  const sid = R.order[S.cursor % R.order.length];
+  const sid = S.pick && !(S.cycleDone || []).includes(S.pick) ? S.pick : nextSid();
   const n = S.count + 1;
   const deload = S.forceDeload || n % S.settings.deloadEvery === 0;
   const ses = sesDef(sid);
@@ -173,7 +182,7 @@ function vToday() {
   const ses = sesDef(P.sid);
   const every = S.settings.deloadEvery;
   let h = `<div><div class="date">${longDate(now)}</div><h1 class="large">오늘</h1></div>`;
-  h += `<div class="sec"><div class="sec-h"><h2>${esc(shortName(ses.name))}</h2><span class="num">${P.deload ? '디로드' : `${(P.n - 1) % every + 1} / ${every}회차`}</span></div><div class="list num">`;
+  h += `<div class="sec"><div class="sec-h">${A ? `<h2>${esc(shortName(ses.name))}</h2>` : `<button type="button" data-a="pickSheet" style="display:flex;align-items:center;gap:6px;min-height:44px"><h2>${esc(shortName(ses.name))}</h2>${CHEV}</button>`}<span class="num">${P.deload ? '디로드' : `${(P.n - 1) % every + 1} / ${every}회차`}</span></div><div class="list num">`;
   h += P.items.map(it => `<div class="item line"><span class="grow">${esc(it.cur)}</span><span>${it.sets} × ${rr(it.r)}</span><span class="tw">${targetTxt(it)}</span></div>`).join('');
   h += `</div></div>`;
   h += `<button class="cta" type="button" data-a="${A ? 'goWork' : 'start'}" style="margin-top:-12px">${A ? '이어서 하기' : '운동 시작'}</button>`;
@@ -206,9 +215,11 @@ function vWork() {
   const P = nextPlan();
   let h = `<h1 class="large">운동</h1>`;
   h += `<div class="sec"><div class="sec-h"><h2>순서</h2><span class="num">${S.count}회 완료</span></div><div class="list">`;
-  h += R.order.map((id, i) => {
-    const on = i === S.cursor % R.order.length;
-    return `<div class="item line"><span class="grow${on ? ' b' : ''}">${esc(shortName(sesDef(id).name))}</span>${on ? '<b>다음</b>' : ''}</div>`;
+  const nx = nextSid(), done = S.cycleDone || [];
+  h += R.order.map(id => {
+    const on = id === P.sid;
+    const tag = on ? '<b>오늘</b>' : done.includes(id) ? '<span>완료</span>' : id === nx ? '<span>다음 차례</span>' : '';
+    return `<button class="item line" type="button" data-a="pick" data-id="${id}"><span class="grow${on ? ' b' : ''}">${esc(shortName(sesDef(id).name))}</span>${tag}</button>`;
   }).join('');
   h += `</div></div>`;
   h += `<button class="cta" type="button" data-a="start" style="margin-top:-12px">${esc(shortName(sesDef(P.sid).name))} 시작</button>`;
@@ -510,7 +521,7 @@ function vSettings() {
     <div class="item line"><span class="grow">휴식 끝 진동</span>${sw('vib', st.vibrate, '휴식 끝 진동')}</div>
   </div></div>`;
   h += `<div class="sec"><div class="sec-h"><h2>운동</h2></div><div class="list num">
-    <button class="item line" type="button" data-a="perWeek"><span class="grow">주 횟수</span><b>${st.perWeek}회</b>${CHEV}</button>
+    <button class="item line" type="button" data-a="perWeek"><span class="grow">주 횟수</span><b>${st.perWeek}회, ${workDays().map(c => WD[DAYCODE.indexOf(c)]).join(' ')}</b>${CHEV}</button>
     <button class="item line" type="button" data-a="deloadEvery"><span class="grow">디로드</span><b>${st.deloadEvery}회차마다</b>${CHEV}</button>
     <button class="item line" type="button" data-a="dbStep"><span class="grow">덤벨 간격</span><b>${f1(st.dbStep)} kg</b>${CHEV}</button>
     <button class="item line" type="button" data-a="warmRest"><span class="grow">웜업 휴식</span><b>${mmss(st.warmRest)}</b>${CHEV}</button>
@@ -528,12 +539,16 @@ function vSettings() {
   </div></div>`;
   return { l: backBtn(), c: '설정', body: h };
 }
+const DAYCODE = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+const WORKDAYS = { 3: ['MO', 'WE', 'FR'], 4: ['MO', 'TU', 'TH', 'FR'], 5: ['MO', 'TU', 'WE', 'TH', 'FR'], 6: ['MO', 'TU', 'WE', 'TH', 'FR', 'SA'] };
+const workDays = () => WORKDAYS[S.settings.perWeek] || WORKDAYS[6];
 function calLink(kind) {
   const st = S.settings;
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Seoul';
   const t = (kind === 'workout' ? st.workoutTime : st.weeklyTime).replace(':', '');
   let d = new Date(); d.setDate(d.getDate() + 1);
-  if (kind === 'weekly') while (d.getDay() !== 0) d.setDate(d.getDate() + 1);
+  const want = kind === 'weekly' ? ['SU'] : workDays();
+  while (!want.includes(DAYCODE[d.getDay()])) d.setDate(d.getDate() + 1);
   const day = dkey(d).replace(/-/g, '');
   const endH = p2((+t.slice(0, 2) + 1) % 24) + t.slice(2);
   const q = new URLSearchParams({
@@ -541,7 +556,7 @@ function calLink(kind) {
     text: kind === 'workout' ? '운동' : '체중, 주간 리뷰, 사진',
     dates: `${day}T${t}00/${day}T${endH}00`,
     ctz: tz,
-    recur: kind === 'workout' ? 'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA' : 'RRULE:FREQ=WEEKLY;BYDAY=SU',
+    recur: 'RRULE:FREQ=WEEKLY;BYDAY=' + (kind === 'workout' ? workDays().join(',') : 'SU'),
     details: location.origin + location.pathname,
   });
   return 'https://calendar.google.com/calendar/render?' + q.toString();
@@ -819,7 +834,11 @@ function commitWorkout() {
     if (u.st.from != null) e.from = u.st.from; else delete e.from;
   });
   S.logs.push(log);
-  S.count++; S.cursor = (S.cursor + 1) % R.order.length;
+  S.count++;
+  S.cycleDone = [...(S.cycleDone || []), A.sid];
+  if (R.order.every(id => S.cycleDone.includes(id))) { S.cycleDone = []; S.cursor = 0; }
+  else S.cursor = R.order.indexOf(nextSid());
+  S.pick = null;
   if (A.deload) { S.forceDeload = false; S.deloadHint = null; }
   checkDeloadHint(log);
   S.active = null;
@@ -1044,6 +1063,11 @@ const ACT = {
   'goal-dead': () => goalPad('dead', '데드리프트 목표'),
   setKcal: () => openPad({ title: '칼로리, 단백질', fields: [{ v: S.settings.kcal, unit: 'kcal', max: 4 }, { v: S.settings.protein, unit: 'g', max: 3 }], onSave: ([k, p]) => { if (k) S.settings.kcal = k; if (p) S.settings.protein = p; save(); rerender(); } }),
   wTime: () => menu(['18:00', '20:00'].map(t => [t, () => { S.settings.workoutTime = t; save(); rerender(); }, t === S.settings.workoutTime])),
+  pick: d => { if (S.active) return; S.pick = d.id === nextSid() ? null : d.id; save(); render(); },
+  pickSheet: () => {
+    const nx = nextSid(), done = S.cycleDone || [];
+    menu(R.order.map(id => [`${esc(shortName(sesDef(id).name))}${done.includes(id) ? ', 완료' : id === nx ? ', 다음 차례' : ''}`, () => ACT.pick({ id }), id === nextPlan().sid]));
+  },
   perWeek: () => menu([3, 4, 5, 6].map(n => [n + '회', () => { S.settings.perWeek = n; save(); rerender(); }, n === S.settings.perWeek])),
   deloadEvery: () => menu([20, 30, 40].map(n => [n + '회차마다', () => { S.settings.deloadEvery = n; save(); rerender(); }, n === S.settings.deloadEvery])),
   dbStep: () => menu([1, 2, 2.5].map(n => [f1(n) + ' kg', () => { S.settings.dbStep = n; save(); rerender(); }, n === S.settings.dbStep])),
