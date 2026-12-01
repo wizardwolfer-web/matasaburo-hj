@@ -234,9 +234,28 @@ function vRun() {
     return `<div class="sec${it.skip ? ' skipped' : ''}">
       <div class="sec-h"><h2>${esc(it.cur)}</h2><button class="more" type="button" data-a="exMenu" data-i="${i}" aria-label="${esc(it.cur)} 메뉴">${MORE}</button></div>
       <div class="list">${rows}</div>
+      ${lbLine(it) ? `<div class="sec-f num">${lbLine(it)}</div>` : ''}
       ${foot(it) ? `<div class="sec-f num">${foot(it)}</div>` : ''}</div>`;
   }).join('');
   return { l: `<button type="button" data-a="endAsk">종료</button>`, c: mmss((Date.now() - A.start) / 1000), clock: true, r: `<button type="button" data-a="conv">lb</button>`, body: h };
+}
+// 오늘 무게를 헬스장 lb 원판 기준으로: 5 lb 단위로 맞추고, 원판 종목은 한쪽에 끼울 원판까지
+function sidePlates(lb) {
+  const used = []; let rem = lb;
+  for (const p of [45, 35, 25, 10, 5, 2.5]) while (rem >= p - 0.01) { used.push(p); rem -= p; }
+  return used;
+}
+function lbLine(it) {
+  if (it.levels || it.type === 'bodyweight' || it.skip) return '';
+  const k = it.done.indexOf(false);
+  const kg = k >= 0 ? it.ws[k] : it.ws[it.ws.length - 1];
+  if (kg == null) return '';
+  const lb = Math.round(kg * LB / 5) * 5;
+  if (it.type === 'dumbbell_each') return `오늘 한 손 ${lb} lb`;
+  let side = null;
+  if (it.type === 'barbell' && lb > 45) side = sidePlates((lb - 45) / 2);
+  if ((it.type === 'smith' || it.type === 'plate_loaded') && lb > 0) side = sidePlates(lb / 2);
+  return `오늘 ${lb} lb${side && side.length ? `, 한쪽 ${side.join(' + ')}` : ''}`;
 }
 function foot(it) {
   if (it.levels) return `${it.level}단계, ${esc(it.levels[it.level - 1] || '')}`;

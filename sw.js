@@ -1,5 +1,5 @@
 // 오프라인용 캐시. 앱 파일을 바꾸면 VERSION을 올린다.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const FILES = [
   './', 'index.html', 'app.css', 'manifest.webmanifest',
   'js/app.js', 'js/db.js', 'js/drive.js', 'js/routine.js',
