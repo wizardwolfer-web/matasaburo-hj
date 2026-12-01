@@ -506,7 +506,7 @@ const sw = (id, on, label) => `<label class="sw"><input type="checkbox" data-a="
 function vSettings() {
   const st = S.settings, g = S.goals;
   let h = '';
-  h += `<div class="sec"><div class="sec-h"><h2>목표</h2><label style="position:relative"><span>${goalDateTxt()}</span><input type="date" data-a="goalDate" value="${g.weightBy}" style="position:absolute;inset:0;opacity:0" aria-label="목표 날짜"></label></div><div class="list num">
+  h += `<div class="sec"><div class="sec-h"><h2>목표</h2><label class="goaldate"><span>${goalDateTxt()}</span><input type="date" data-a="goalDate" value="${g.weightBy}" aria-label="목표 날짜"></label></div><div class="list num">
     <button class="item line" type="button" data-a="goal-weight"><span class="grow">체중</span><b>${f1(g.weight)} kg</b>${CHEV}</button>
     <button class="item line" type="button" data-a="goal-longWeight"><span class="grow">장기 체중</span><b>${f1(g.longWeight)} kg</b>${CHEV}</button>
     ${LIFTS.map(([k]) => `<button class="item line" type="button" data-a="goal-${k}"><span class="grow">${LIFT_LABEL[k]}</span><b>${f1(g[k])} kg</b>${CHEV}</button>`).join('')}
